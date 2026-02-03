@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ultimate Pokémon Hub 2026</title>
+    <style>
+        :root { --pored: #e3350d; --poblue: #3166b3; --poyellow: #ffcb05; --dark: #111; }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; display: flex; height: 100vh; background: var(--dark); color: white; overflow: hidden; }
+        
+        /* Sidebar */
+        nav { width: 280px; background: #222; border-right: 3px solid var(--pored); display: flex; flex-direction: column; overflow-y: auto; }
+        .nav-header { padding: 20px; text-align: center; background: var(--pored); font-weight: bold; font-size: 1.2em; }
+        .nav-item { padding: 15px; cursor: pointer; border-bottom: 1px solid #333; transition: 0.2s; }
+        .nav-item:hover { background: #444; color: var(--poyellow); }
+        .active { border-left: 5px solid var(--poyellow); background: #333; }
+
+        /* Main View */
+        main { flex-grow: 1; padding: 30px; overflow-y: auto; position: relative; background: radial-gradient(circle, #222 0%, #111 100%); }
+        .stats-bar { background: rgba(51, 51, 51, 0.9); padding: 20px; border-radius: 15px; margin-bottom: 25px; border: 1px solid var(--poyellow); position: sticky; top: 0; z-index: 10; }
+        .progress-container { background: #000; height: 15px; border-radius: 10px; margin-top: 10px; overflow: hidden; }
+        .progress-fill { background: linear-gradient(90deg, #ff0000, #ffcb05); height: 100%; width: 0%; transition: 0.8s ease-out; }
+
+        /* Cards and Pokemon */
+        .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 20px; }
+        .card-box { position: relative; text-align: center; }
+        .poke-img { width: 100%; border-radius: 10px; cursor: pointer; transition: 0.3s; opacity: 0.4; filter: grayscale(1); }
+        .poke-img.owned { opacity: 1; filter: grayscale(0); box-shadow: 0 0 15px var(--poyellow); }
+        .sprite-overlay { position: absolute; bottom: 10px; right: 10px; width: 50px; pointer-events: none; }
+
+        /* Overlays */
+        #video-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+        .hit-showcase { display: flex; gap: 15px; padding: 20px; overflow-x: auto; width: 90%; }
+        .big-hit { height: 350px; animation: bounceIn 0.8s ease; }
+        
+        .unite-btn { background: #4b0082; color: white; padding: 15px; border: none; border-radius: 8px; cursor: pointer; width: 90%; margin: 10px auto; font-weight: bold; }
+        @keyframes bounceIn { 0% { transform: scale(0); } 70% { transform: scale(1.1); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="nav-header">POKÉMON ULTIMATE HUB</div>
+    <div class="nav-item active" onclick="showTab('tcg')">🎴 Card Binder</div>
+    <div class="nav-item" onclick="showTab('theater')">🎬 Theater Mode</div>
+    <div class="nav-item" onclick="showTab('radar')">📍 Global Shop Radar</div>
+    <div class="nav-item" onclick="showTab('tcgplayer')">💰 TCGPlayer Market</div>
+    <button class="unite-btn" onclick="window.location.href='jp.pokemon.pokemonunite://'">⚔️ LAUNCH UNITE</button>
+    <hr style="width:90%; border: 0.5px solid #444;">
+    <div id="set-menu"></div>
+</nav>
+
+<main id="main-view">
+    </main>
+
+<div id="video-overlay">
+    <h1 style="color:var(--poyellow); font-size: 3em;">SET COMPLETE!</h1>
+    <div class="hit-showcase" id="hit-slideshow"></div>
+    <button onclick="closeVideo()" style="padding: 10px 20px; cursor:pointer;">Back to Binder</button>
+</div>
+
+<script>
+    // --- DATABASE ---
+    const sets = [
+        {id:'base1', name:'Base Set'}, {id:'sv3pt5', name:'151'}, {id:'sv8pt5', name:'Prismatic Evolutions'}, 
+        {id:'sv11', name:'Black Bolt'}, {id:'swsh12pt5', name:'Crown Zenith'}, {id:'det1', name:'Detective Pikachu'}
+    ];
+    let currentCards = [];
+    let collection = JSON.parse(localStorage.getItem('myCollection')) || {};
+
+    // --- NAVIGATION ---
+    function showTab(tab) {
+        const view = document.getElementById('main-view');
+        view.innerHTML = "";
+        
+        if (tab === 'tcg') {
+            view.innerHTML = `
+                <div class="stats-bar">
+                    <h2 id="set-title">Select a Set</h2>
+                    <div id="prog-text">Progress: 0%</div>
+                    <div class="progress-container"><div id="prog-fill" class="progress-fill"></div></div>
+                </div>
+                <div class="card-grid" id="card-display"></div>`;
+            loadSet(sets[0].id, sets[0].name);
+        } else if (tab === 'radar') {
+            view.innerHTML = `<h1>Global Shop Radar</h1><p>Finds local card shops anywhere in the world.</p><button class="unite-btn" onclick="startRadar()">Find Shops Near My Current Location</button>`;
+        } else if (tab === 'tcgplayer') {
+            view.innerHTML = `<h1>TCGPlayer Marketplace</h1><p>Buy missing cards from your collection.</p><button class="unite-btn" onclick="window.open('https://www.tcgplayer.com', '_blank')">Visit TCGPlayer.com</button>`;
+        }
+    }
+
+    // --- TCG LOGIC ---
+    async function loadSet(id, name) {
+        document.getElementById('set-title').innerText = name;
+        const display = document.getElementById('card-display');
+        display.innerHTML = "Loading Pokémon Data...";
+
+        const res = await fetch(`https://api.pokemontcg.io/v2/cards?q=set.id:${id}`);
+        const json = await res.json();
+        currentCards = json.data;
+        renderBinder();
+    }
+
+    function renderBinder() {
+        const display = document.getElementById('card-display');
+        display.innerHTML = "";
+        let count = 0;
+
+        currentCards.forEach(card => {
+            const owned = collection[card.id];
+            if(owned) count++;
+            
+            const div = document.createElement('div');
+            div.className = "card-box";
+            div.innerHTML = `
+                <img src="${card.images.small}" class="poke-img ${owned?'owned':''}" onclick="toggleCard('${card.id}')">
+                <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${getDexId(card)}.png" class="sprite-overlay">
+            `;
+            display.appendChild(div);
+        });
+        updateBar(count, currentCards.length);
+    }
+
+    function getDexId(card) { return card.nationalPokedexNumbers ? card.nationalPokedexNumbers[0] : 1; }
+
+    function toggleCard(id) {
+        collection[id] = !collection[id];
+        localStorage.setItem('myCollection', JSON.stringify(collection));
+        renderBinder();
+        if (Object.keys(collection).length % 10 === 0) checkFin(); // Trigger check
+    }
+
+    function updateBar(c, t) {
+        const p = (c/t)*100 || 0;
+        document.getElementById('prog-fill').style.width = p+"%";
+        document.getElementById('prog-text').innerText = `Progress: ${Math.round(p)}% (${c}/${t})`;
+        if(p === 100 && t > 0) playCelebration();
+    }
+
+    // --- GLOBAL RADAR ---
+    function startRadar() {
+        navigator.geolocation.getCurrentPosition(pos => {
+            const url = `https://www.google.com/maps/search/local+trading+card+hobby+shops+pokemon/@${pos.coords.latitude},${pos.coords.longitude},13z`;
+            window.open(url, '_blank');
+        });
+    }
+
+    // --- ANIMATED VIDEO ---
+    function playCelebration() {
+        const overlay = document.getElementById('video-overlay');
+        const slide = document.getElementById('hit-slideshow');
+        slide.innerHTML = "";
+        overlay.style.display = "flex";
+
+        const hits = currentCards.filter(c => {
+            const r = c.rarity?.toUpperCase() || "";
+            return r.includes("VMAX") || r.includes("VSTAR") || r.includes("SECRET") || r.includes("ILLUSTRATION");
+        });
+
+        hits.forEach((h, i) => {
+            setTimeout(() => {
+                const img = document.createElement('img');
+                img.src = h.images.large;
+                img.className = "big-hit";
+                slide.appendChild(img);
+            }, i * 600);
+        });
+    }
+
+    function closeVideo() { document.getElementById('video-overlay').style.display = 'none'; }
+
+    // Init Sidebar
+    const menu = document.getElementById('set-menu');
+    sets.forEach(s => {
+        const d = document.createElement('div');
+        d.className = 'nav-item';
+        d.innerText = s.name;
+        d.onclick = () => loadSet(s.id, s.name);
+        menu.appendChild(d);
+    });
+
+    showTab('tcg');
+</script>
+</body>
+</html>
